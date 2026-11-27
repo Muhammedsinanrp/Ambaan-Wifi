@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Ambaan Wi-Fi Guard v3.1 - Fixed & Complete
     Merged from: Ambaan-Widget.ps1 (Part1 clean WinForms frame),
