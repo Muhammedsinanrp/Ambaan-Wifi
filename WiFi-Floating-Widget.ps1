@@ -594,7 +594,7 @@ $btnGear   = MkBtn  ([char]0x2699).ToString() 228 6 28 24 $C.Card $C.Text  { Sho
 $btnSpeed  = MkBtn  ([char]0x26A1).ToString() 258 6 28 24 $C.Card $C.Blue  { Invoke-SpeedTest $true }  # lightning
 $btnExpand = MkBtn  ([char]0x25BC).ToString() 288 6 26 24 $C.Card $C.Text  { Toggle-Expand }   # down triangle
 $btnHide   = MkBtn  '_'                        316 6 16 24 $C.Card $C.Muted { $form.Hide() }   # hide to tray
-$btnClose  = MkBtn  'X'                        334 6 20 24 $C.Card $C.Danger{ Close-App }       # close
+$btnClose  = MkBtn  'X'                        334 6 20 24 $C.Card $C.Danger { Close-App }      # close
 
 # --- Row 1: SSID + Signal ---
 $lblSSID   = MkLabel 'Wi-Fi: Scanning...' 12 36 275 20 $C.Text $FBold
