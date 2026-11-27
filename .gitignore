@@ -1,0 +1,22 @@
+# Python / Cross-Platform
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+dist/
+build/
+*.spec
+
+# Runtime / Local User Data
+MonitorData/
+*.log
+*.tmp
+settings.json
+devices.json
+history.json
+alerts.json
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
