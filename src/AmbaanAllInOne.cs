@@ -9,7 +9,7 @@ namespace AmbaanAllInOne
     static class Program
     {
         // Bump this string to force re-extraction after a rebuild
-        private const string AppVersion = "2026.11.27.6";
+        private const string AppVersion = "2026.11.27.7";
 
         [STAThread]
         static int Main(string[] args)

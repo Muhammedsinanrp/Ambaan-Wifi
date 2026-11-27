@@ -241,7 +241,7 @@ function Sync-Startup {
 # Character asset resolver
 # ---------------------------------------------------------------------------
 function Get-Characters {
-    $chars = [System.Collections.Generic.List[string]]::new()
+    $chars = New-Object 'System.Collections.Generic.List[string]'
     $chars.Add('Ambaan'); $chars.Add('Dhamu')
     Get-ChildItem $script:AssetsDir -Filter '*.gif' -ErrorAction SilentlyContinue |
         Where-Object { $_.BaseName -notmatch '-(new-device|slow-wifi|fast-wifi)$' } |
@@ -270,7 +270,7 @@ function Resolve-Asset {
 # ---------------------------------------------------------------------------
 $script:Player   = New-Object System.Windows.Media.MediaPlayer
 $script:Envelope = @()
-$script:AudioSW  = [System.Diagnostics.Stopwatch]::new()
+$script:AudioSW  = New-Object System.Diagnostics.Stopwatch
 
 function Get-Envelope {
     param([string]$Mp3)
@@ -376,8 +376,8 @@ function Is-PrivateMac {
 # Background device-discovery runspace
 # DHCP UDP-67 sniff + ARP poll (3 s) + /24 ping sweep (20 s)
 # ---------------------------------------------------------------------------
-$script:EvQueue  = [System.Collections.Concurrent.ConcurrentQueue[psobject]]::new()
-$script:StopDisc = [System.Threading.ManualResetEventSlim]::new($false)
+$script:EvQueue  = New-Object 'System.Collections.Concurrent.ConcurrentQueue[psobject]'
+$script:StopDisc = New-Object System.Threading.ManualResetEventSlim -ArgumentList $false
 
 $script:DiscRs = [runspacefactory]::CreateRunspace()
 $script:DiscRs.Open()
@@ -476,7 +476,7 @@ $script:DiscHandle = $script:DiscPs.BeginInvoke()
 $script:WifiSSID  = 'Scanning...'; $script:WifiBand='--'; $script:WifiCh='--'; $script:WifiSig=0
 $script:WifiGwIp  = ''; $script:WifiLocalIp=''; $script:WifiIfIdx=0
 $script:LiveRx    = 0.0; $script:LiveTx=0.0
-$script:TrafficBuf= New-Object System.Collections.Generic.List[psobject]  # {Rx,Tx}
+$script:TrafficBuf= New-Object 'System.Collections.Generic.List[psobject]'  # {Rx,Tx}
 $script:RouterMs  = '--'; $script:InetMs='--'
 $script:SpeedText = 'Not tested'
 $script:DnsState  = '--'; $script:DnsSummary='Checking...'
@@ -1296,19 +1296,8 @@ $form.Add_HandleCreated({ $form.BindHotkey() })
 # ---------------------------------------------------------------------------
 # Startup hotkey message filter
 # ---------------------------------------------------------------------------
-Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
-using System; using System.Windows.Forms;
-public class AmbaanHKFilter : IMessageFilter {
-    public Action OnHotkey;
-    public bool PreFilterMessage(ref Message m) {
-        if (m.Msg == 0x0312 && m.WParam.ToInt32() == 1) { if (OnHotkey != null) OnHotkey(); return true; }
-        return false;
-    }
-}
-'@
-$hkFilter = New-Object AmbaanHKFilter
-$hkFilter.OnHotkey = [System.Action]{ $form.Toggle() }
-[System.Windows.Forms.Application]::AddMessageFilter($hkFilter)
+# Hotkey is handled via form.WndProc -> ToggleRequested event (see AmbaanForm above)
+# No additional message filter needed - form.BindHotkey() registers it in HandleCreated
 
 # ---------------------------------------------------------------------------
 # First-run startup shortcut (default ON) + balloon tip
