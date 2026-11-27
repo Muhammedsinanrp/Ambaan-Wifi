@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Ambaan Wi-Fi Guard v3.1 - Fixed & Complete
     Merged from: Ambaan-Widget.ps1 (Part1 clean WinForms frame),
@@ -180,6 +180,8 @@ function Get-Defaults {
         AutoSpeed     = $false
         StartHidden   = $true          # default: start in tray (hidden)
         HideAnimation = $false         # hide Ambaan/Dhamu GIF animation
+        SilentMode    = $false         # no popup windows; tray balloons for security alerts only
+        ShowCharacter = $true          # show/hide the Ambaan/Dhamu character
     }
 }
 
@@ -738,7 +740,19 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$menu.Items.Add('Show / Hide  (Ctrl+Alt+W)',  $null, { $form.Toggle() })
 [void]$menu.Items.Add('Speed Test',                 $null, { Invoke-SpeedTest $true })
 [void]$menu.Items.Add('Full Test + Dashboard',      $null, { Start-Analyzer })
-$miHideAnim = New-Object System.Windows.Forms.ToolStripMenuItem('Hide Ambaan Animation')
+[void]$menu.Items.Add('-')
+
+# System tray controls for character, silent mode, and animations
+$miShowChar = New-Object System.Windows.Forms.ToolStripMenuItem('Show Assistant Character')
+$miShowChar.CheckOnClick = $true
+$miShowChar.Checked = [bool]$script:Cfg.ShowCharacter
+$miShowChar.Add_Click({
+    $script:Cfg.ShowCharacter = $miShowChar.Checked
+    Save-Settings $script:Cfg
+})
+[void]$menu.Items.Add($miShowChar)
+
+$miHideAnim = New-Object System.Windows.Forms.ToolStripMenuItem('Disable Animated Pop-ups')
 $miHideAnim.CheckOnClick = $true
 $miHideAnim.Checked = [bool]$script:Cfg.HideAnimation
 $miHideAnim.Add_Click({
@@ -746,8 +760,22 @@ $miHideAnim.Add_Click({
     Save-Settings $script:Cfg
 })
 [void]$menu.Items.Add($miHideAnim)
-[void]$menu.Items.Add('Settings...',                $null, { Show-Settings })
+
+$miSilent = New-Object System.Windows.Forms.ToolStripMenuItem('Silent Background Monitoring')
+$miSilent.CheckOnClick = $true
+$miSilent.Checked = [bool]$script:Cfg.SilentMode
+$miSilent.ToolTipText = 'Mutes normal speed popups; Security alerts stay enabled'
+$miSilent.Add_Click({
+    $script:Cfg.SilentMode = $miSilent.Checked
+    Save-Settings $script:Cfg
+    if ($script:Cfg.SilentMode) {
+        $tray.ShowBalloonTip(3000, 'Ambaan Wi-Fi Guard', 'Silent monitoring enabled. Security alerts remain active.', 'Info')
+    }
+})
+[void]$menu.Items.Add($miSilent)
+
 [void]$menu.Items.Add('-')
+[void]$menu.Items.Add('Settings...',                $null, { Show-Settings })
 [void]$menu.Items.Add('Exit Ambaan',                $null, { Close-App })
 $tray.ContextMenuStrip = $menu
 
@@ -827,13 +855,29 @@ function Show-Popup {
         [string]$Kind,     # new-device | slow-wifi | fast-wifi
         [string]$Title,
         [string]$Sub,
-        [string]$Mac = ''
+        [string]$Mac = '',
+        [bool]$SecurityAlert = $false   # Security alerts always show even in SilentMode
     )
-    $assets = Resolve-Asset $script:Cfg.Character $Kind
-    $hideAnim = [bool]$script:Cfg.HideAnimation
+    $assets    = Resolve-Asset $script:Cfg.Character $Kind
+    $silent    = [bool]$script:Cfg.SilentMode
+    $showChar  = [bool]$script:Cfg.ShowCharacter
+    $hideAnim  = [bool]$script:Cfg.HideAnimation
+
+    # --- SILENT MODE: security alerts → tray balloon; speed alerts → suppressed ---
+    if ($silent) {
+        if ($SecurityAlert) {
+            $icon = if ($Kind -eq 'fast-wifi') { 'Info' } else { 'Warning' }
+            $tray.ShowBalloonTip(6000, "Ambaan: $Title", $Sub, $icon)
+            Play-Voice $assets.Mp3
+        }
+        return
+    }
+
+    # --- POPUP WINDOW ---
+    $showGif   = $showChar -and (-not $hideAnim)
+    $popH      = if ($showGif) { 232 } else { 136 }
     $pop = New-Object System.Windows.Forms.Form
     $pop.FormBorderStyle = 'None'
-    $popH = if ($hideAnim) { 136 } else { 232 }
     $pop.Size = New-Object System.Drawing.Size(300, $popH)
     $pop.BackColor = [System.Drawing.Color]::Magenta
     $pop.TransparencyKey = [System.Drawing.Color]::Magenta
@@ -842,8 +886,8 @@ function Show-Popup {
     $pop.Location = New-Object System.Drawing.Point(([math]::Max(10,$formL+20)), ([math]::Max(10,$formT-($popH+8))))
 
     $pic = $null
-    if (-not $hideAnim) {
-        # GIF character (above the card)
+    if ($showGif) {
+        # GIF character (above the card) — hidden when ShowCharacter=false or HideAnimation=true
         $pic = New-Object System.Windows.Forms.PictureBox
         $pic.SetBounds(95, 0, 110, 110); $pic.SizeMode = 'Zoom'
         $pic.BackColor = [System.Drawing.Color]::Magenta
@@ -854,8 +898,8 @@ function Show-Popup {
     }
 
     # Dark card
-    $card = New-Object System.Windows.Forms.Panel
-    $cardY = if ($hideAnim) { 0 } else { 96 }
+    $card  = New-Object System.Windows.Forms.Panel
+    $cardY = if ($showGif) { 96 } else { 0 }
     $card.BackColor = $C.Bg; $card.SetBounds(0, $cardY, 300, 136)
     $pop.Controls.Add($card)
 
@@ -988,7 +1032,7 @@ function Invoke-SpeedTest {
 # ---------------------------------------------------------------------------
 function Show-Settings {
     $sd = New-Object System.Windows.Forms.Form
-    $sd.Text = 'Ambaan Settings'; $sd.Size = New-Object System.Drawing.Size(360, 490)
+    $sd.Text = 'Ambaan Settings'; $sd.Size = New-Object System.Drawing.Size(360, 560)
     $sd.StartPosition = 'CenterScreen'; $sd.BackColor = $C.Bg; $sd.ForeColor = $C.Text; $sd.TopMost = $true
 
     $ry = 10
@@ -1013,19 +1057,25 @@ function Show-Settings {
     AddRow 'Alert character:'       $cChar
 
     $chkVoice = New-Object System.Windows.Forms.CheckBox; $chkVoice.Text='Voice alerts enabled';      $chkVoice.Checked=$script:Cfg.Voice
-    $chkVoice.SetBounds(14,$script:ry,220,24);  $chkVoice.BackColor=$C.Bg;  $sd.Controls.Add($chkVoice);  $script:ry+=28
+    $chkVoice.SetBounds(14,$script:ry,220,24);  $chkVoice.BackColor=$C.Bg;  $sd.Controls.Add($chkVoice);  $script:ry+=26
 
     $chkAuto  = New-Object System.Windows.Forms.CheckBox; $chkAuto.Text='Automatic speed tests';      $chkAuto.Checked=$script:Cfg.AutoSpeed
-    $chkAuto.SetBounds(14,$script:ry,220,24);   $chkAuto.BackColor=$C.Bg;   $sd.Controls.Add($chkAuto);   $script:ry+=28
+    $chkAuto.SetBounds(14,$script:ry,220,24);   $chkAuto.BackColor=$C.Bg;   $sd.Controls.Add($chkAuto);   $script:ry+=26
 
     $chkHide  = New-Object System.Windows.Forms.CheckBox; $chkHide.Text='Start hidden (tray only)';   $chkHide.Checked=$script:Cfg.StartHidden
-    $chkHide.SetBounds(14,$script:ry,220,24);   $chkHide.BackColor=$C.Bg;   $sd.Controls.Add($chkHide);   $script:ry+=28
+    $chkHide.SetBounds(14,$script:ry,220,24);   $chkHide.BackColor=$C.Bg;   $sd.Controls.Add($chkHide);   $script:ry+=26
 
     $chkSW    = New-Object System.Windows.Forms.CheckBox; $chkSW.Text='Start with Windows (default: ON)'; $chkSW.Checked=$script:Cfg.StartWithWin
-    $chkSW.SetBounds(14,$script:ry,260,24);     $chkSW.BackColor=$C.Bg;     $sd.Controls.Add($chkSW);     $script:ry+=28
+    $chkSW.SetBounds(14,$script:ry,260,24);     $chkSW.BackColor=$C.Bg;     $sd.Controls.Add($chkSW);     $script:ry+=26
 
-    $chkNoAnim = New-Object System.Windows.Forms.CheckBox; $chkNoAnim.Text='Hide Ambaan/Dhamu animation'; $chkNoAnim.Checked=[bool]$script:Cfg.HideAnimation
-    $chkNoAnim.SetBounds(14,$script:ry,260,24); $chkNoAnim.BackColor=$C.Bg; $sd.Controls.Add($chkNoAnim); $script:ry+=36
+    $chkShowChar = New-Object System.Windows.Forms.CheckBox; $chkShowChar.Text='Show assistant character'; $chkShowChar.Checked=[bool]$script:Cfg.ShowCharacter
+    $chkShowChar.SetBounds(14,$script:ry,260,24); $chkShowChar.BackColor=$C.Bg; $sd.Controls.Add($chkShowChar); $script:ry+=26
+
+    $chkNoAnim = New-Object System.Windows.Forms.CheckBox; $chkNoAnim.Text='Disable animated pop-ups'; $chkNoAnim.Checked=[bool]$script:Cfg.HideAnimation
+    $chkNoAnim.SetBounds(14,$script:ry,260,24); $chkNoAnim.BackColor=$C.Bg; $sd.Controls.Add($chkNoAnim); $script:ry+=26
+
+    $chkSilent = New-Object System.Windows.Forms.CheckBox; $chkSilent.Text='Silent monitoring (security alerts stay ON)'; $chkSilent.Checked=[bool]$script:Cfg.SilentMode
+    $chkSilent.SetBounds(14,$script:ry,280,24); $chkSilent.BackColor=$C.Bg; $sd.Controls.Add($chkSilent); $script:ry+=34
 
     function SBtn {
         param([string]$T,[int]$Ox,[System.Drawing.Color]$Bg,[System.Drawing.Color]$Fg,[scriptblock]$A)
@@ -1043,7 +1093,7 @@ function Show-Settings {
         $cInt.SelectedItem="$($d.IntervalMin)"; $cChar.SelectedItem=$d.Character
         $chkVoice.Checked=$d.Voice; $chkAuto.Checked=$d.AutoSpeed
         $chkHide.Checked=$d.StartHidden; $chkSW.Checked=$d.StartWithWin
-        $chkNoAnim.Checked=$d.HideAnimation
+        $chkShowChar.Checked=$d.ShowCharacter; $chkNoAnim.Checked=$d.HideAnimation; $chkSilent.Checked=$d.SilentMode
     }
     SBtn 'Save'    190 $C.Teal $C.Bg {
         if ([int]$nGood.Value -le [int]$nSlow.Value) {
@@ -1059,8 +1109,12 @@ function Show-Settings {
         $script:Cfg.AutoSpeed     = $chkAuto.Checked
         $script:Cfg.StartHidden   = $chkHide.Checked
         $script:Cfg.StartWithWin  = $chkSW.Checked
+        $script:Cfg.ShowCharacter = $chkShowChar.Checked
         $script:Cfg.HideAnimation = $chkNoAnim.Checked
+        $script:Cfg.SilentMode    = $chkSilent.Checked
+        if ($miShowChar -ne $null) { $miShowChar.Checked = $script:Cfg.ShowCharacter }
         if ($miHideAnim -ne $null) { $miHideAnim.Checked = $script:Cfg.HideAnimation }
+        if ($miSilent -ne $null)   { $miSilent.Checked   = $script:Cfg.SilentMode }
         Save-Settings $script:Cfg
         Sync-Startup $chkSW.Checked
         $script:NextSpeed = (Get-Date).AddMinutes($script:Cfg.IntervalMin)
@@ -1108,7 +1162,7 @@ $timer.Add_Tick({
         $t2  = if ($newDev.FirstSeen -eq $newDev.LastSeen) { 'New device on your Wi-Fi!' } else { 'Unknown device is back!' }
         $sub = "$($newDev.Ip)   " + $(if ($newDev.Host) { "Calls itself: $($newDev.Host)" } else { 'No announced name' })
         Add-AlertLog "New device: $($newDev.Ip)  $($newDev.Mac)"
-        Show-Popup 'new-device' $t2 $sub $newDev.Mac
+        Show-Popup 'new-device' $t2 $sub $newDev.Mac -SecurityAlert $true
     }
 
     # 2. Wi-Fi details + live NIC traffic
@@ -1167,7 +1221,8 @@ $timer.Add_Tick({
         $script:DnsSummary = $st2.Summary
         $script:LastDnsAt  = $now
         if ($prev -eq 'ON' -and $st2.State -eq 'OFF') {
-            $tray.ShowBalloonTip(5000, 'Ambaan DNS Shield', 'Scam filter has turned OFF!', 'Warning')
+            # DNS Shield turned OFF is always a security alert — tray balloon regardless of SilentMode
+            $tray.ShowBalloonTip(8000, 'Ambaan DNS Shield', 'Scam/malware filter turned OFF! Click to open settings.', 'Warning')
         }
     }
 
