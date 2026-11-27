@@ -226,7 +226,7 @@ class App(QMainWindow):
             'interval': 30,
             'automatic': False,
             'good_mode': 'Daily',
-            'start_hidden': True,
+            'start_hidden': False,
             'start_with_os': True,
             'minimize_to_tray': True,
             'hide_animation': False
@@ -269,8 +269,8 @@ class App(QMainWindow):
         self.next_probe = 0
         self.popup = None
 
-        # Start hidden if requested
-        if start_hidden or self.cfg.get('start_hidden', True):
+        # Start hidden if requested via command-line or explicit setting
+        if start_hidden or self.cfg.get('start_hidden', False):
             self.hide()
             if self.tray.isVisible():
                 self.tray.showMessage(
@@ -400,7 +400,7 @@ class App(QMainWindow):
         f_layout.addRow('Good Speed Alert Frequency:', self.mode)
 
         self.chk_hide = QCheckBox('Start Hidden (Run in Tray Only by Default)')
-        self.chk_hide.setChecked(self.cfg.get('start_hidden', True))
+        self.chk_hide.setChecked(self.cfg.get('start_hidden', False))
         f_layout.addRow('Startup Mode:', self.chk_hide)
 
         self.chk_os = QCheckBox('Start Automatically with OS Boot / Login (Default: ON)')
