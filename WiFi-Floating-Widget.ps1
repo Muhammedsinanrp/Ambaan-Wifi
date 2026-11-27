@@ -179,6 +179,7 @@ function Get-Defaults {
         LastGoodDate  = ''
         AutoSpeed     = $false
         StartHidden   = $true          # default: start in tray (hidden)
+        HideAnimation = $false         # hide Ambaan/Dhamu GIF animation
     }
 }
 
@@ -737,6 +738,14 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$menu.Items.Add('Show / Hide  (Ctrl+Alt+W)',  $null, { $form.Toggle() })
 [void]$menu.Items.Add('Speed Test',                 $null, { Invoke-SpeedTest $true })
 [void]$menu.Items.Add('Full Test + Dashboard',      $null, { Start-Analyzer })
+$miHideAnim = New-Object System.Windows.Forms.ToolStripMenuItem('Hide Ambaan Animation')
+$miHideAnim.CheckOnClick = $true
+$miHideAnim.Checked = [bool]$script:Cfg.HideAnimation
+$miHideAnim.Add_Click({
+    $script:Cfg.HideAnimation = $miHideAnim.Checked
+    Save-Settings $script:Cfg
+})
+[void]$menu.Items.Add($miHideAnim)
 [void]$menu.Items.Add('Settings...',                $null, { Show-Settings })
 [void]$menu.Items.Add('-')
 [void]$menu.Items.Add('Exit Ambaan',                $null, { Close-App })
@@ -821,26 +830,33 @@ function Show-Popup {
         [string]$Mac = ''
     )
     $assets = Resolve-Asset $script:Cfg.Character $Kind
+    $hideAnim = [bool]$script:Cfg.HideAnimation
     $pop = New-Object System.Windows.Forms.Form
-    $pop.FormBorderStyle = 'None'; $pop.Size = New-Object System.Drawing.Size(300, 232)
+    $pop.FormBorderStyle = 'None'
+    $popH = if ($hideAnim) { 136 } else { 232 }
+    $pop.Size = New-Object System.Drawing.Size(300, $popH)
     $pop.BackColor = [System.Drawing.Color]::Magenta
     $pop.TransparencyKey = [System.Drawing.Color]::Magenta
     $pop.TopMost = $true; $pop.ShowInTaskbar = $false; $pop.StartPosition = 'Manual'
     $formL = $form.Left; $formT = $form.Top
-    $pop.Location = New-Object System.Drawing.Point(([math]::Max(10,$formL+20)), ([math]::Max(10,$formT-240)))
+    $pop.Location = New-Object System.Drawing.Point(([math]::Max(10,$formL+20)), ([math]::Max(10,$formT-($popH+8))))
 
-    # GIF character (above the card)
-    $pic = New-Object System.Windows.Forms.PictureBox
-    $pic.SetBounds(95, 0, 110, 110); $pic.SizeMode = 'Zoom'
-    $pic.BackColor = [System.Drawing.Color]::Magenta
-    if ($assets.Gif -and (Test-Path $assets.Gif)) {
-        $pic.Image = [System.Drawing.Image]::FromFile($assets.Gif)
+    $pic = $null
+    if (-not $hideAnim) {
+        # GIF character (above the card)
+        $pic = New-Object System.Windows.Forms.PictureBox
+        $pic.SetBounds(95, 0, 110, 110); $pic.SizeMode = 'Zoom'
+        $pic.BackColor = [System.Drawing.Color]::Magenta
+        if ($assets.Gif -and (Test-Path $assets.Gif)) {
+            $pic.Image = [System.Drawing.Image]::FromFile($assets.Gif)
+        }
+        $pop.Controls.Add($pic)
     }
-    $pop.Controls.Add($pic)
 
     # Dark card
     $card = New-Object System.Windows.Forms.Panel
-    $card.BackColor = $C.Bg; $card.SetBounds(0, 96, 300, 136)
+    $cardY = if ($hideAnim) { 0 } else { 96 }
+    $card.BackColor = $C.Bg; $card.SetBounds(0, $cardY, 300, 136)
     $pop.Controls.Add($card)
 
     $pT = New-Object System.Windows.Forms.Label
@@ -888,15 +904,17 @@ function Show-Popup {
     $anim = New-Object System.Windows.Forms.Timer; $anim.Interval = 40
     $anim.Add_Tick({
         $ticks++
-        $ei  = [int]($script:AudioSW.ElapsedMilliseconds / 40)
-        $amp = if ($ei -lt $script:Envelope.Count) { [double]$script:Envelope[$ei] } else { 0.0 }
-        $sz  = [int](110 * (1.0 + $amp * 0.14))
-        $pic.SetBounds([int](150 - $sz/2), [int]([math]::Max(0, 10 - $amp*10)), $sz, $sz)
+        if ($pic -ne $null) {
+            $ei  = [int]($script:AudioSW.ElapsedMilliseconds / 40)
+            $amp = if ($ei -lt $script:Envelope.Count) { [double]$script:Envelope[$ei] } else { 0.0 }
+            $sz  = [int](110 * (1.0 + $amp * 0.14))
+            $pic.SetBounds([int](150 - $sz/2), [int]([math]::Max(0, 10 - $amp*10)), $sz, $sz)
+        }
         if ($ticks -ge 500) { $pop.Close() }   # auto-close after 20 s
     })
     $pop.Add_FormClosed({
         $anim.Stop(); $anim.Dispose()
-        if ($pic.Image) { $pic.Image.Dispose() }
+        if ($pic -ne $null -and $pic.Image) { $pic.Image.Dispose() }
         $pop.Dispose()
     })
     $anim.Start(); $pop.Show()
@@ -970,7 +988,7 @@ function Invoke-SpeedTest {
 # ---------------------------------------------------------------------------
 function Show-Settings {
     $sd = New-Object System.Windows.Forms.Form
-    $sd.Text = 'Ambaan Settings'; $sd.Size = New-Object System.Drawing.Size(360, 460)
+    $sd.Text = 'Ambaan Settings'; $sd.Size = New-Object System.Drawing.Size(360, 490)
     $sd.StartPosition = 'CenterScreen'; $sd.BackColor = $C.Bg; $sd.ForeColor = $C.Text; $sd.TopMost = $true
 
     $ry = 10
@@ -1004,7 +1022,10 @@ function Show-Settings {
     $chkHide.SetBounds(14,$script:ry,220,24);   $chkHide.BackColor=$C.Bg;   $sd.Controls.Add($chkHide);   $script:ry+=28
 
     $chkSW    = New-Object System.Windows.Forms.CheckBox; $chkSW.Text='Start with Windows (default: ON)'; $chkSW.Checked=$script:Cfg.StartWithWin
-    $chkSW.SetBounds(14,$script:ry,260,24);     $chkSW.BackColor=$C.Bg;     $sd.Controls.Add($chkSW);     $script:ry+=36
+    $chkSW.SetBounds(14,$script:ry,260,24);     $chkSW.BackColor=$C.Bg;     $sd.Controls.Add($chkSW);     $script:ry+=28
+
+    $chkNoAnim = New-Object System.Windows.Forms.CheckBox; $chkNoAnim.Text='Hide Ambaan/Dhamu animation'; $chkNoAnim.Checked=[bool]$script:Cfg.HideAnimation
+    $chkNoAnim.SetBounds(14,$script:ry,260,24); $chkNoAnim.BackColor=$C.Bg; $sd.Controls.Add($chkNoAnim); $script:ry+=36
 
     function SBtn {
         param([string]$T,[int]$Ox,[System.Drawing.Color]$Bg,[System.Drawing.Color]$Fg,[scriptblock]$A)
@@ -1022,6 +1043,7 @@ function Show-Settings {
         $cInt.SelectedItem="$($d.IntervalMin)"; $cChar.SelectedItem=$d.Character
         $chkVoice.Checked=$d.Voice; $chkAuto.Checked=$d.AutoSpeed
         $chkHide.Checked=$d.StartHidden; $chkSW.Checked=$d.StartWithWin
+        $chkNoAnim.Checked=$d.HideAnimation
     }
     SBtn 'Save'    190 $C.Teal $C.Bg {
         if ([int]$nGood.Value -le [int]$nSlow.Value) {
@@ -1037,6 +1059,8 @@ function Show-Settings {
         $script:Cfg.AutoSpeed     = $chkAuto.Checked
         $script:Cfg.StartHidden   = $chkHide.Checked
         $script:Cfg.StartWithWin  = $chkSW.Checked
+        $script:Cfg.HideAnimation = $chkNoAnim.Checked
+        if ($miHideAnim -ne $null) { $miHideAnim.Checked = $script:Cfg.HideAnimation }
         Save-Settings $script:Cfg
         Sync-Startup $chkSW.Checked
         $script:NextSpeed = (Get-Date).AddMinutes($script:Cfg.IntervalMin)

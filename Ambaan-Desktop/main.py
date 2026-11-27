@@ -228,7 +228,8 @@ class App(QMainWindow):
             'good_mode': 'Daily',
             'start_hidden': True,
             'start_with_os': True,
-            'minimize_to_tray': True
+            'minimize_to_tray': True,
+            'hide_animation': False
         }
         self.cfg = load_json('settings.json', default_cfg)
         for k, v in default_cfg.items():
@@ -410,6 +411,10 @@ class App(QMainWindow):
         self.chk_min.setChecked(self.cfg.get('minimize_to_tray', True))
         f_layout.addRow('Close Action:', self.chk_min)
 
+        self.chk_hide_anim = QCheckBox('Hide Ambaan/Dhamu Character Animation')
+        self.chk_hide_anim.setChecked(self.cfg.get('hide_animation', False))
+        f_layout.addRow('Animation:', self.chk_hide_anim)
+
         btn_save = QPushButton('💾 Save Settings')
         btn_save.setStyleSheet('background:#0d9488; color:#fff; font-weight:700; padding:10px;')
         btn_save.clicked.connect(self.save_settings)
@@ -468,6 +473,11 @@ class App(QMainWindow):
         act_speed = menu.addAction('Run Speed Test')
         act_speed.triggered.connect(self.start_speed)
 
+        self.act_hide_anim = menu.addAction('Hide Ambaan Animation')
+        self.act_hide_anim.setCheckable(True)
+        self.act_hide_anim.setChecked(self.cfg.get('hide_animation', False))
+        self.act_hide_anim.triggered.connect(self.toggle_hide_anim_tray)
+
         menu.addSeparator()
         act_quit = menu.addAction('Exit Ambaan')
         act_quit.triggered.connect(self.quit_app)
@@ -487,6 +497,11 @@ class App(QMainWindow):
             self.showNormal()
             self.activateWindow()
 
+    def toggle_hide_anim_tray(self, checked):
+        self.cfg['hide_animation'] = checked
+        self.chk_hide_anim.setChecked(checked)
+        save_json('settings.json', self.cfg)
+
     def set_always_on_top(self, on):
         self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
         self.show()
@@ -505,8 +520,11 @@ class App(QMainWindow):
             'good_mode': self.mode.currentText(),
             'start_hidden': self.chk_hide.isChecked(),
             'start_with_os': self.chk_os.isChecked(),
-            'minimize_to_tray': self.chk_min.isChecked()
+            'minimize_to_tray': self.chk_min.isChecked(),
+            'hide_animation': self.chk_hide_anim.isChecked()
         }
+        if hasattr(self, 'act_hide_anim'):
+            self.act_hide_anim.setChecked(self.cfg['hide_animation'])
         save_json('settings.json', self.cfg)
         sync_autostart(self.cfg['start_with_os'])
         QMessageBox.information(self, 'Settings Saved', 'Ambaan settings and auto-start have been saved!')
@@ -625,18 +643,20 @@ class App(QMainWindow):
         self.popup.setStyleSheet('background:#111827; color:#f3f4f6; border:1px solid #0d9488;')
         v = QVBoxLayout(self.popup)
 
-        lbl_img = QLabel()
-        self.movie = QMovie(str(gif))
-        lbl_img.setMovie(self.movie)
-        from PySide6.QtCore import QSize
-        self.movie.setScaledSize(QSize(220, 220))
-        v.addWidget(lbl_img)
+        hide_anim = self.chk_hide_anim.isChecked() if preview else self.cfg.get('hide_animation', False)
+        if not hide_anim:
+            lbl_img = QLabel()
+            self.movie = QMovie(str(gif))
+            lbl_img.setMovie(self.movie)
+            from PySide6.QtCore import QSize
+            self.movie.setScaledSize(QSize(220, 220))
+            v.addWidget(lbl_img)
+            self.movie.start()
 
         msg_lbl = QLabel(message)
         msg_lbl.setStyleSheet('font-weight:700; color:#2dd4bf; font-size:14px;')
         v.addWidget(msg_lbl)
 
-        self.movie.start()
         self.popup.show()
         QTimer.singleShot(7000, self.popup.close)
 
