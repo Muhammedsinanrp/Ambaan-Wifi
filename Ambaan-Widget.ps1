@@ -178,7 +178,7 @@ function Get-Defaults {
         Corner        = 'BR'           # TL | TR | BL | BR
         LastGoodDate  = ''
         AutoSpeed     = $false
-        StartHidden   = $true          # default: start in tray (hidden)
+        StartHidden   = $false         # default: visible on first run so user sees the widget!
         HideAnimation = $false         # hide Ambaan/Dhamu GIF animation
         SilentMode    = $false         # no popup windows; tray balloons for security alerts only
         ShowCharacter = $true          # show/hide the Ambaan/Dhamu character
@@ -1317,12 +1317,13 @@ $form.Add_HandleCreated({ $form.BindHotkey() })
 # ---------------------------------------------------------------------------
 Sync-Startup $script:Cfg.StartWithWin
 
+# Always inform user on launch via tray balloon
+$tray.ShowBalloonTip(4000, 'Ambaan Wi-Fi Guard Active',
+    'Ambaan is protecting your Wi-Fi! Press Ctrl+Alt+W or click the tray icon to show/hide the widget.',
+    'Info')
 if (-not $script:Cfg.StartNotified) {
     $script:Cfg.StartNotified = $true
     Save-Settings $script:Cfg
-    $tray.ShowBalloonTip(5000, 'Ambaan Wi-Fi Guard',
-        'Running in tray. Ctrl+Alt+W to show/hide. Click tray icon to open.',
-        'Info')
 }
 
 # ---------------------------------------------------------------------------
