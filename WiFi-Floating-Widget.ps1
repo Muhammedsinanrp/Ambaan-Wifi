@@ -213,26 +213,39 @@ $script:Cfg = Load-Settings
 # ---------------------------------------------------------------------------
 function Sync-Startup {
     param([bool]$Enable)
-    $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ambaan Wi-Fi Guard.lnk'
     $exe = Join-Path $script:Root 'AmbaanWiFiGuard-AllInOne.exe'
     $ps  = $MyInvocation.ScriptName
+    $regKey = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+    $regName = 'AmbaanWiFiGuard'
+
+    # Try shortcut in Startup folder first
+    $startupDir = try { [Environment]::GetFolderPath('Startup') } catch { '' }
+    $lnk = if ($startupDir) { Join-Path $startupDir 'Ambaan Wi-Fi Guard.lnk' } else { $null }
+
     try {
         if ($Enable) {
-            $wsh = New-Object -ComObject WScript.Shell
-            $sc  = $wsh.CreateShortcut($lnk)
-            if (Test-Path $exe) {
-                $sc.TargetPath  = $exe
-                $sc.Arguments   = '--atlogin'
-            } else {
-                $sc.TargetPath  = 'powershell.exe'
-                $sc.Arguments   = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$ps`" -AtLogin"
+            # Shortcut method (preferred)
+            if ($lnk) {
+                $wsh = New-Object -ComObject WScript.Shell
+                $sc  = $wsh.CreateShortcut($lnk)
+                if (Test-Path $exe) {
+                    $sc.TargetPath  = $exe
+                    $sc.Arguments   = '--atlogin'
+                } else {
+                    $sc.TargetPath  = 'powershell.exe'
+                    $sc.Arguments   = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$ps`" -AtLogin"
+                }
+                $sc.WorkingDirectory = $script:Root
+                $sc.WindowStyle      = 7
+                $sc.Description      = 'Ambaan Wi-Fi Guard'
+                $sc.Save()
             }
-            $sc.WorkingDirectory = $script:Root
-            $sc.WindowStyle      = 7
-            $sc.Description      = 'Ambaan Wi-Fi Guard'
-            $sc.Save()
+            # Registry fallback (always set for reliability)
+            $regVal = if (Test-Path $exe) { "`"$exe`" --atlogin" } else { "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$ps`" -AtLogin" }
+            Set-ItemProperty -Path $regKey -Name $regName -Value $regVal -ErrorAction SilentlyContinue
         } else {
-            if (Test-Path $lnk) { Remove-Item $lnk -Force -ErrorAction SilentlyContinue }
+            if ($lnk -and (Test-Path $lnk)) { Remove-Item $lnk -Force -ErrorAction SilentlyContinue }
+            Remove-ItemProperty -Path $regKey -Name $regName -ErrorAction SilentlyContinue
         }
     } catch { Write-Log "Startup shortcut: $_" 'WARN' }
 }
